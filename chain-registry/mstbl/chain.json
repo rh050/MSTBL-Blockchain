@@ -1,11 +1,11 @@
 {
   "$schema": "../chain.schema.json",
   "chainName": "MSTBL",
-  "chainId": "mstbl-1",
+  "chainId": "millioncoins",
   "prettyName": "Million Stable Coin",
   "status": "live",
-  "networkType": "testnet",
-  "description": "Million Stable Coin (MSTBL) - A Cosmos SDK-based blockchain for a stable coin. Built on CosmWasm with CW20 contract for token management.",
+  "networkType": "mainnet",
+  "description": "Million Stable Coin (MSTBL) - A Cosmos SDK-based blockchain with a fixed supply of 1,100,000 MSTBL as the native staking and gas token.",
   "website": "https://mstbl.com",
   "documentation": "README.md",
   "repository": "https://github.com/rh050/MSTBL-Blockchain",
@@ -15,29 +15,20 @@
   },
   "apis": {
     "rpc": [
-      {
-        "address": "https://rpc.stbl.mstbl.com",
-        "provider": "MSTBL"
-      }
+      { "address": "https://rpc.stbl.mstbl.com", "provider": "MSTBL" }
     ],
     "rest": [
-      {
-        "address": "https://api.stbl.mstbl.com",
-        "provider": "MSTBL"
-      }
+      { "address": "https://api.stbl.mstbl.com", "provider": "MSTBL" }
     ],
     "grpc": [
-      {
-        "address": "grpc.stbl.mstbl.com:443",
-        "provider": "MSTBL"
-      }
+      { "address": "grpc.stbl.mstbl.com:443", "provider": "MSTBL" }
     ]
   },
   "slip44": 118,
   "fees": {
     "fee_tokens": [
       {
-        "denom": "stake",
+        "denom": "umstbl",
         "low_gas_price": 0.01,
         "average_gas_price": 0.025,
         "high_gas_price": 0.04
@@ -46,21 +37,13 @@
   },
   "staking": {
     "staking_tokens": [
-      {
-        "denom": "stake"
-      }
+      { "denom": "umstbl" }
     ]
   },
   "currencies": [
     {
-      "coinDenom": "STAKE",
-      "coinMinimalDenom": "stake",
-      "coinDecimals": 0,
-      "coinGeckoId": ""
-    },
-    {
       "coinDenom": "MSTBL",
-      "coinMinimalDenom": "cw20:wasm14hj2tavq8fpesdwxxcu44rty3hh90vhujrvcmstl4zr3txmfvw9s0phg4d",
+      "coinMinimalDenom": "umstbl",
       "coinDecimals": 6,
       "coinGeckoId": "",
       "coinImageUrl": "https://raw.githubusercontent.com/rh050/MSTBL-Blockchain/main/images/MSTBL_LOGO.png"
@@ -69,9 +52,7 @@
   "codebase": {
     "git_repo": "https://github.com/rh050/MSTBL-Blockchain",
     "recommended_version": "v1.0.0",
-    "compatible_versions": [
-      "v1.0.0"
-    ],
+    "compatible_versions": ["v1.0.0"],
     "cosmos_sdk_version": "v0.47.5",
     "consensus": {
       "type": "cometbft",
@@ -85,13 +66,13 @@
     "max_validators": 100,
     "max_entries": 7,
     "historical_entries": 10000,
-    "bond_denom": "stake",
+    "bond_denom": "umstbl",
     "mint": {
       "params": {
-        "mint_denom": "stake",
-        "inflation_rate_change": "0.130000000000000000",
-        "inflation_max": "0.200000000000000000",
-        "inflation_min": "0.070000000000000000",
+        "mint_denom": "umstbl",
+        "inflation_rate_change": "0.000000000000000000",
+        "inflation_max": "0.000000000000000000",
+        "inflation_min": "0.000000000000000000",
         "goal_bonded": "0.670000000000000000",
         "blocks_per_year": 6311520
       }
@@ -99,8 +80,8 @@
     "distribution": {
       "params": {
         "community_tax": "0.020000000000000000",
-        "base_proposer_reward": "0.010000000000000000",
-        "bonus_proposer_reward": "0.040000000000000000",
+        "base_proposer_reward": "0.000000000000000000",
+        "bonus_proposer_reward": "0.000000000000000000",
         "withdraw_addr_enabled": true
       }
     },
@@ -114,16 +95,9 @@
       }
     },
     "gov": {
-      "voting_params": {
-        "voting_period": "172800s"
-      },
+      "voting_params": { "voting_period": "172800s" },
       "deposit_params": {
-        "min_deposit": [
-          {
-            "denom": "stake",
-            "amount": "10000000"
-          }
-        ],
+        "min_deposit": [{ "denom": "umstbl", "amount": "10000000" }],
         "max_deposit_period": "172800s"
       },
       "tally_params": {
@@ -134,9 +108,7 @@
     }
   },
   "bech32_prefix": "wasm",
-  "daemon_name": "stbld",
-  "key_algos": [
-    "secp256k1"
-  ],
+  "daemon_name": "wasmd",
+  "key_algos": ["secp256k1"],
   "extra_codecs": []
 }
