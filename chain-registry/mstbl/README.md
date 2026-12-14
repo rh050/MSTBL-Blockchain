@@ -6,7 +6,7 @@ This is the chain registry submission for **MSTBL (Million Stable Coin)**, a Cos
 
 ## Chain Details
 
-- **Chain ID**: `mstbl-1`
+- **Chain ID**: `millioncoins`
 - **Network Type**: Testnet
 - **Status**: Live
 - **Base Currency**: `stake` (for gas fees)
@@ -58,9 +58,9 @@ http://34.57.32.80:1317
 
 ## Gas Settings
 
-- Low: 0.01 ustbl
-- Average: 0.025 ustbl
-- High: 0.04 ustbl
+- Low: 0.01 umstbl
+- Average: 0.025 umstbl
+- High: 0.04 umstbl
 
 ## Keplr Integration
 

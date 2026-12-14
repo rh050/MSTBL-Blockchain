@@ -29,7 +29,7 @@ async function main() {
     console.log(`   שם: ${tokenInfo.name}`);
     console.log(`   סימול: ${tokenInfo.symbol}`);
     console.log(`   דיוק: ${tokenInfo.decimals}`);
-    console.log(`   אספקה כוללת (micro): ${totalSupply.toLocaleString()} ustbl`);
+    console.log(`   אספקה כוללת (micro): ${totalSupply.toLocaleString()} umstbl`);
     console.log(`   אספקה כוללת (readable): ${totalSupplyReadable.toLocaleString()} MSTBL`);
     console.log('');
 

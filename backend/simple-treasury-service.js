@@ -1,12 +1,85 @@
 // 🎯 MSTBL Simple Treasury Service V2
 // משתמש → USDC ל-Treasury → בדיקה ידנית → MSTBL מ-Sale Wallet
 
+// Load .env (silently no-op if file missing). Must be first.
+try { require('dotenv').config(); } catch (_) { /* dotenv optional */ }
+
 const express = require('express');
 const cors = require('cors');
+const helmet = require('helmet');
+const rateLimit = require('express-rate-limit');
+
+// New modular pieces (NOWPayments + on-chain delivery + admin dashboard)
+const purchaseRouter = require('./routes/purchase');
+const ipnRouter      = require('./routes/ipn');
+const adminRouter    = require('./routes/admin');
+const adminAuth      = require('./lib/admin-auth');
+
+// Bootstrap initial admin from ADMIN_BOOTSTRAP_PASSWORD if there are no users.
+adminAuth.bootstrap();
 
 const app = express();
-app.use(cors());
-app.use(express.json());
+
+// Trust the reverse proxy (Caddy) so rate-limit / req.ip uses the real client IP.
+app.set('trust proxy', 1);
+
+// Security headers
+app.use(helmet({
+  contentSecurityPolicy: false, // API only, no HTML
+  crossOriginResourcePolicy: { policy: 'cross-origin' },
+}));
+
+// Strict CORS - only allow our own origins. Override with ALLOWED_ORIGINS env (CSV).
+const ALLOWED_ORIGINS = (process.env.ALLOWED_ORIGINS ||
+  'https://mstbl.com,https://app.stbl.mstbl.com,https://admin.stbl.mstbl.com,http://localhost:3000')
+  .split(',').map(s => s.trim()).filter(Boolean);
+
+app.use(cors({
+  origin(origin, cb) {
+    // Allow same-origin / server-to-server (no Origin header)
+    if (!origin) return cb(null, true);
+    if (ALLOWED_ORIGINS.includes(origin)) return cb(null, true);
+    // Silently deny — don't throw (avoids log spam from probing bots)
+    return cb(null, false);
+  },
+  // credentials:true is required so the admin dashboard at admin.stbl.mstbl.com
+  // can send the HttpOnly session cookie set by api.stbl.mstbl.com.
+  credentials: true,
+  methods: ['GET', 'POST', 'OPTIONS'],
+  maxAge: 600,
+}));
+
+// IPN router MUST be mounted BEFORE express.json() so its internal
+// express.raw middleware can read the unparsed bytes (needed for HMAC
+// signature verification against the exact body NOWPayments signed).
+// IPN is exempt from the global rate limit — it has its own signature gate.
+app.use('/api/purchase/ipn', ipnRouter);
+
+app.use(express.json({ limit: '16kb' }));
+
+// Global rate limit (per IP). Customize via RATE_LIMIT_MAX / RATE_LIMIT_WINDOW_MS.
+const limiter = rateLimit({
+  windowMs: parseInt(process.env.RATE_LIMIT_WINDOW_MS || '60000', 10),
+  max: parseInt(process.env.RATE_LIMIT_MAX || '60', 10),
+  standardHeaders: true,
+  legacyHeaders: false,
+});
+app.use(limiter);
+
+// Stricter limit on sensitive POST endpoints (legacy)
+const strictLimiter = rateLimit({
+  windowMs: 60 * 1000,
+  max: 10,
+  standardHeaders: true,
+  legacyHeaders: false,
+});
+
+// Public purchase API (quote, status, networks, price) — has its own tighter
+// limiter on /quote, but inherits the global one too.
+app.use('/api/purchase', purchaseRouter);
+
+// Admin API (login, orders, approve/reject)
+app.use('/api/admin', adminRouter);
 
 // Health endpoint
 app.get('/health', (req, res) => {
@@ -22,6 +95,15 @@ app.get('/health', (req, res) => {
   });
 });
 
+// Public-facing aliases (Caddy proxies /api/treasury/* and /api/purchase/*).
+const healthHandler = (req, res) => res.json({
+  status: 'healthy',
+  service: 'MSTBL Treasury Service V2',
+  timestamp: new Date().toISOString(),
+});
+app.get('/api/treasury/health', healthHandler);
+app.get('/api/purchase/health', healthHandler);
+
 // Purchase info endpoint
 app.get('/purchase-info', (req, res) => {
   res.json({
@@ -32,50 +114,65 @@ app.get('/purchase-info', (req, res) => {
   });
 });
 
-// Live stats endpoint for frontend compatibility
+// Live stats endpoint for frontend compatibility. Backed by the pricing module.
+const pricing = require('./lib/pricing');
 app.get('/api/live-stats', (req, res) => {
-  // Fixed price phases - Phase 1: $1.00
+  const stage = pricing.getCurrentStage();
+  const stages = pricing.getStages();
+  const nextStage = stages[stages.findIndex(s => s.stage === stage.stage) + 1];
   res.json({
-    currentStage: 1,
-    stagePrice: 1.00,
-    nextStagePrice: 10.00,
-    tokensRemaining: 250000,
-    totalSupply: 1000000,
-    priceHistory: [
-      { phase: 1, price: 1.00, sold: 0, remaining: 62500 },
-      { phase: 2, price: 10.00, sold: 0, remaining: 62500 },
-      { phase: 3, price: 100.00, sold: 0, remaining: 62500 },
-      { phase: 4, price: 1000.00, sold: 0, remaining: 62500 }
-    ]
+    currentStage: stage.stage,
+    stagePrice: stage.price,
+    nextStagePrice: nextStage ? nextStage.price : null,
+    tokensRemaining: stage.cap,
+    totalSupply: 1_000_000,
+    priceHistory: stages.map(s => ({ phase: s.stage, price: s.price, sold: 0, remaining: s.cap })),
   });
 });
 
 // Legacy endpoint for backward compatibility
 app.get('/live-stats', (req, res) => {
+  const stage = pricing.getCurrentStage();
+  const stages = pricing.getStages();
+  const nextStage = stages[stages.findIndex(s => s.stage === stage.stage) + 1];
   res.json({
-    currentStage: 1,
-    stagePrice: 1.00,
-    nextStagePrice: 10.00,
-    tokensRemaining: 250000,
-    totalSupply: 1000000
+    currentStage: stage.stage,
+    stagePrice: stage.price,
+    nextStagePrice: nextStage ? nextStage.price : null,
+    tokensRemaining: stage.cap,
+    totalSupply: 1_000_000,
   });
 });
 
 // Manual process endpoint for administrators
-app.post('/process-purchase', (req, res) => {
-  const { txHash, amount, userAddress, expectedMstbl } = req.body;
+app.post(['/process-purchase', '/api/purchase/process-purchase'], strictLimiter, (req, res) => {
+  // Require an admin token for any state-changing operation. The token is
+  // configured server-side via ADMIN_API_TOKEN. If unset, the endpoint is
+  // disabled (returns 503) to prevent unauthenticated abuse.
+  const expected = process.env.ADMIN_API_TOKEN;
+  if (!expected) {
+    return res.status(503).json({ error: 'Endpoint disabled (ADMIN_API_TOKEN not configured)' });
+  }
+  const provided = req.get('x-admin-token');
+  if (!provided || provided !== expected) {
+    return res.status(401).json({ error: 'Unauthorized' });
+  }
+
+  const { txHash, amount, userAddress, expectedMstbl } = req.body || {};
+
+  // Basic input validation
+  const isValidHash = typeof txHash === 'string' && /^[A-Fa-f0-9]{40,80}$/.test(txHash);
+  const isValidAddr = typeof userAddress === 'string' && /^wasm1[0-9a-z]{38,58}$/.test(userAddress);
+  const isValidNum  = (v) => typeof v === 'number' && isFinite(v) && v >= 0 && v < 1e15;
+  if (!isValidHash || !isValidAddr || !isValidNum(Number(amount)) || !isValidNum(Number(expectedMstbl))) {
+    return res.status(400).json({ error: 'Invalid input' });
+  }
 
   console.log(`📥 Manual purchase processing request:`);
   console.log(`  TX Hash: ${txHash}`);
   console.log(`  Amount: ${amount} USDC`);
   console.log(`  User: ${userAddress}`);
   console.log(`  Expected MSTBL: ${expectedMstbl}`);
-
-  // In a real implementation, this would:
-  // 1. Verify the transaction exists on blockchain
-  // 2. Check Treasury received USDC
-  // 3. Calculate MSTBL amount based on current price
-  // 4. Send MSTBL from Sale wallet to user
 
   res.json({
     success: true,
@@ -85,7 +182,7 @@ app.post('/process-purchase', (req, res) => {
 });
 
 // Dynamic USDC balance check with required amount
-app.post('/check-usdc-balance', (req, res) => {
+app.post(['/check-usdc-balance', '/api/purchase/check-usdc-balance'], strictLimiter, (req, res) => {
   const { address, requiredAmount } = req.body;
 
   // Mock response - in production, query blockchain for actual USDC balance

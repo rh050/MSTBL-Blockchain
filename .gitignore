@@ -187,3 +187,5 @@ mock-stbld/
 
 # Secure wallets archive - NEVER commit
 SECURE_WALLETS_ARCHIVE/
+scripts/.deploy-secrets.local
+scripts/.deploy-secrets.local

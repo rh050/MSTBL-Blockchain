@@ -1,35 +1,126 @@
 # MSTBL Blockchain - Full Caddy Configuration
 # Migrated from GCP: February 1, 2026
-# Updated: Frontend now local
+# Updated: 2026-05-05 - Security hardening (block sensitive RPC paths, headers, rate limits)
+#
+# REQUIRED MODULES (build Caddy with xcaddy):
+#   xcaddy build --with github.com/mholt/caddy-ratelimit
+# If not available, comment-out the `rate_limit` blocks below.
 
+# ---------- Reusable security headers ----------
+(security_headers) {
+    header {
+        Strict-Transport-Security "max-age=31536000; includeSubDomains; preload"
+        X-Content-Type-Options    "nosniff"
+        X-Frame-Options           "DENY"
+        Referrer-Policy           "strict-origin-when-cross-origin"
+        Permissions-Policy        "geolocation=(), microphone=(), camera=(), payment=()"
+        -Server
+        -X-Powered-By
+    }
+}
+
+# ---------- Tendermint RPC ----------
 rpc.stbl.mstbl.com {
+    import security_headers
+
+    # Block sensitive / DoS-prone Tendermint RPC endpoints.
+    # We intentionally do NOT expose internal consensus state, mempool dumps,
+    # full genesis, evidence broadcast, or any unsafe_* endpoints.
+    @blocked_rpc {
+        path /unsafe* /broadcast_evidence* /dump_consensus_state* /consensus_state /consensus_params /num_unconfirmed_txs /unconfirmed_txs* /genesis /genesis_chunked* /tx_search* /block_search* /blockchain*
+    }
+    respond @blocked_rpc 403 {
+        body "Forbidden"
+        close
+    }
+
+    # Per-IP rate limit (requires caddy-ratelimit module). Comment-out if module is absent.
+    rate_limit {
+        zone rpc_per_ip {
+            key    {remote_host}
+            events 60
+            window 1m
+        }
+    }
+
     reverse_proxy localhost:26657
 }
 
+# ---------- Cosmos REST + Backend Treasury ----------
 api.stbl.mstbl.com {
+    import security_headers
+
     @oldpath path /wasm/v1/*
     handle @oldpath {
         rewrite * /cosmwasm{uri}
         reverse_proxy localhost:1317
     }
 
-    # Backend API endpoints
-    @backend path /api/treasury/* /api/purchase/*
+    # Backend API endpoints (Treasury / Purchase / Admin on :3002)
+    @backend path /api/treasury/* /api/purchase/* /api/admin/*
     handle @backend {
         reverse_proxy localhost:3002
+    }
+
+    # Block REST endpoints that are heavy or leak data we don't need to expose
+    @blocked_rest {
+        path /swagger* /openapi* /cosmos/tx/v1beta1/txs* /cosmos/base/tendermint/v1beta1/blocks/*/txs
+    }
+    respond @blocked_rest 403 {
+        body "Forbidden"
+        close
+    }
+
+    rate_limit {
+        zone api_per_ip {
+            key    {remote_host}
+            events 120
+            window 1m
+        }
     }
 
     reverse_proxy localhost:1317
 }
 
+# ---------- gRPC ----------
 grpc.stbl.mstbl.com {
+    import security_headers
     reverse_proxy h2c://localhost:9090
 }
 
+# ---------- Frontend ----------
 mstbl.com {
+    import security_headers
+    encode zstd gzip
     reverse_proxy localhost:3000
 }
 
 app.stbl.mstbl.com {
+    import security_headers
+    encode zstd gzip
+    reverse_proxy localhost:3000
+}
+
+# ---------- Admin Dashboard ----------
+# Serves the same Next.js app (it has /admin/* pages). Auth is handled by the
+# backend's HttpOnly session cookie set at api.stbl.mstbl.com.
+#
+# Optional: uncomment the @allowed_ips block to restrict to an office IP list.
+admin.stbl.mstbl.com {
+    import security_headers
+    encode zstd gzip
+
+    # @allowed_ips remote_ip 203.0.113.0/24 198.51.100.42
+    # handle_errors {
+    #     respond "Forbidden" 403
+    # }
+    # @denied not remote_ip 203.0.113.0/24 198.51.100.42
+    # respond @denied "Forbidden" 403
+
+    # Only expose /admin/* paths plus the Next.js static assets. Block /api/*
+    # at this hostname — admin API calls must go through api.stbl.mstbl.com.
+    @api path /api/*
+    respond @api "Not found" 404
+
     reverse_proxy localhost:3000
 }

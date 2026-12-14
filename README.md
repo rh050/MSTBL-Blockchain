@@ -11,7 +11,7 @@ MSTBL (Million Stable Coin) is a Cosmos SDK-based blockchain built with CosmWasm
 - 🌐 Website: [https://mstbl.com](https://mstbl.com)
 - 🔗 RPC Endpoint: `https://rpc.stbl.mstbl.com`
 - 📡 REST API: `https://api.stbl.mstbl.com`
-- 💎 Chain ID: `mstbl-1`
+- 💎 Chain ID: `millioncoins`
 
 ## 📋 Key Features
 
@@ -74,11 +74,12 @@ Visit `http://localhost:3000`
 Create `frontend/.env.local`:
 
 ```env
-NEXT_PUBLIC_CHAIN_ID=mstbl-1
+NEXT_PUBLIC_CHAIN_ID=millioncoins
 NEXT_PUBLIC_RPC_ENDPOINT=https://rpc.stbl.mstbl.com
 NEXT_PUBLIC_REST_ENDPOINT=https://api.stbl.mstbl.com
 NEXT_PUBLIC_BECH32_PREFIX=wasm
 NEXT_PUBLIC_COIN_DENOM=mstbl
+NEXT_PUBLIC_NATIVE_DENOM=umstbl
 NEXT_PUBLIC_MSTBL_CONTRACT=wasm14hj2tavq8fpesdwxxcu44rty3hh90vhujrvcmstl4zr3txmfvw9s0phg4d
 ```
 
@@ -88,7 +89,7 @@ NEXT_PUBLIC_MSTBL_CONTRACT=wasm14hj2tavq8fpesdwxxcu44rty3hh90vhujrvcmstl4zr3txmf
 
 ```
 Address: wasm14hj2tavq8fpesdwxxcu44rty3hh90vhujrvcmstl4zr3txmfvw9s0phg4d
-Total Supply: 1,100,000 MSTBL (1,100,000,000,000 ustbl)
+Total Supply: 1,100,000 MSTBL (1,100,000,000,000 umstbl)
 Decimals: 6
 Minting: Disabled (immutable supply)
 Standard: CW20 (CosmWasm)
@@ -105,7 +106,7 @@ curl https://api.stbl.mstbl.com/cosmwasm/wasm/v1/contract/wasm14hj2tavq8fpesdwxx
 
 | Property      | Value                 |
 | ------------- | --------------------- |
-| Chain ID      | `mstbl-1`             |
+| Chain ID      | `millioncoins`        |
 | Bech32 Prefix | `wasm`                |
 | Coin Type     | 118 (Cosmos standard) |
 | Block Time    | ~6 seconds            |
@@ -118,7 +119,7 @@ curl https://api.stbl.mstbl.com/cosmwasm/wasm/v1/contract/wasm14hj2tavq8fpesdwxx
 - RPC: `https://rpc.stbl.mstbl.com`
 - REST: `https://api.stbl.mstbl.com`
 - WebSocket: `wss://rpc.stbl.mstbl.com/websocket`
-- gRPC: `34.57.32.80:9090`
+- gRPC: `grpc.stbl.mstbl.com:443` (TLS h2c via Caddy)
 
 ## 🔗 Wallet Integration
 
@@ -143,7 +144,7 @@ MSTBL is fully integrated with Keplr Wallet:
 import { SigningStargateClient } from "@cosmjs/stargate";
 
 const chainInfo = {
-  chainId: "mstbl-1",
+  chainId: "millioncoins",
   chainName: "MSTBL Network",
   rpc: "https://rpc.stbl.mstbl.com",
   rest: "https://api.stbl.mstbl.com",
@@ -151,7 +152,7 @@ const chainInfo = {
 };
 
 await window.keplr.experimentalSuggestChain(chainInfo);
-await window.keplr.enable("mstbl-1");
+await window.keplr.enable("millioncoins");
 ```
 
 ## 📊 Tokenomics
